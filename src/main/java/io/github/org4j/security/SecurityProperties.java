@@ -39,15 +39,12 @@ public record SecurityProperties(
     @Nullable String sslBundle,
     @DefaultValue Dpop dpop) {
 
-  /** A route with no role, or a blank one, would quietly let nobody in: refused at startup. */
   @ConstructorBinding
   public SecurityProperties {
     issuers.forEach(Issuer::check);
-    // Boot's one issuer-uri fetches its keys itself: a bundle there would quietly be ignored.
     if (sslBundle != null && issuers.isEmpty()) {
       throw new IllegalArgumentException(SecurityConstants.SSL_BUNDLE_WITHOUT_ISSUERS);
     }
-    // One entry per issuer: two would make its audience and roles unclear.
     var uris = new HashSet<String>();
     for (var issuer : issuers) {
       if (!uris.add(issuer.uri())) {
@@ -127,7 +124,6 @@ public record SecurityProperties(
    */
   public record Issuer(String uri, String audience, List<String> roles) {
 
-    // Constructor binding passes null for a value not set at all.
     void check() {
       if (uri == null
           || uri.isBlank()

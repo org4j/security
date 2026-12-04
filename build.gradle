@@ -9,13 +9,13 @@ dependencies {
     api platform(libs.spring.boot.bom)
     api libs.starter.oauth2.resource.server
     implementation libs.spring.boot.autoconfigure
-    compileOnly libs.spring.security.oauth2.client // service tokens, only in an app with OAuth2 clients
-    compileOnly libs.spring.boot.http.client // the token requests' timeouts, over Boot's client
-    compileOnly libs.jakarta.servlet // provided by the app's web server
-    compileOnly libs.valkey // DPoP proofs used once, only in an app with Valkey
+    compileOnly libs.spring.security.oauth2.client
+    compileOnly libs.spring.boot.http.client
+    compileOnly libs.jakarta.servlet
+    compileOnly libs.valkey
 
     testImplementation libs.starter.webmvc
-    testImplementation libs.error // the app's 401/403 handlers in tests
+    testImplementation libs.error
     testImplementation libs.spring.security.test
     testImplementation libs.starter.oauth2.client
     testImplementation libs.spring.boot.http.client
@@ -23,9 +23,9 @@ dependencies {
     integrationTestImplementation libs.starter.actuator
     integrationTestImplementation libs.starter.restclient
     integrationTestImplementation libs.wiremock
-    integrationTestImplementation testFixtures(libs.keycloak.admin) // demo-realm.json
+    integrationTestImplementation testFixtures(libs.keycloak.admin)
     integrationTestImplementation libs.testcontainers.core
     integrationTestImplementation libs.testcontainers.junit
-    integrationTestImplementation libs.valkey // ReplayCache against a real Valkey
+    integrationTestImplementation libs.valkey
     integrationTestImplementation libs.starter.data.redis
 }

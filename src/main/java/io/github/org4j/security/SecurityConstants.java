@@ -2,10 +2,8 @@ package io.github.org4j.security;
 
 import java.time.Duration;
 
-/** Where the library's settings live. */
 public final class SecurityConstants {
 
-  /** Routes, roles and trusted issuers: {@code org4j.security.*}. */
   public static final String PROPERTIES_PREFIX = "org4j.security";
 
   static final String USERNAME_CLAIM = "preferred_username";
@@ -45,7 +43,6 @@ public final class SecurityConstants {
   static final String KEY_THUMBPRINT_ATTRIBUTE = "io.github.org4j.security.keyThumbprint";
   static final String DPOP_REPLAYS_BEAN = "org4jDpopReplays";
   static final String DPOP_REPLAY_KIND = "dpop-proof";
-  // Longer than any proof lives: its iat may be 30 seconds either side of now.
   static final Duration DPOP_REPLAY_TTL = Duration.ofMinutes(2);
   static final String DPOP_TAKE_SCRIPT =
       "return redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) and 1 or 0";
@@ -67,7 +64,6 @@ public final class SecurityConstants {
 
   static final String METHOD_SEPARATOR = " ";
 
-  /** Service-to-service tokens: {@code org4j.security.service-tokens.*}. */
   public static final String SERVICE_TOKENS_PREFIX = "org4j.security.service-tokens";
 
   static final String ROUTES_IN_CONFIGURATION =
