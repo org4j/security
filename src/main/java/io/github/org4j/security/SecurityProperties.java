@@ -1,10 +1,14 @@
 package io.github.org4j.security;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import javax.security.auth.x500.X500Principal;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -24,6 +28,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param sslBundle the SSL bundle ({@code spring.ssl.bundle.*}) whose trust store the issuers' keys
  *     are fetched with, for an issuer whose certificate comes from the app's own CA; unset, the
  *     JVM's trust store
+ * @param dpop DPoP (RFC 9449): routes that take a key's proof instead of a token, and tokens bound
+ *     to a key
+ * @param clientCertificates routes kept for one client, each with its certificate's subject, such
+ *     as {@code CN=keycloak}: no token is read there, and any other client is refused
  */
 @ConfigurationProperties(SecurityConstants.PROPERTIES_PREFIX)
 public record SecurityProperties(
@@ -31,28 +39,97 @@ public record SecurityProperties(
     @DefaultValue List<String> signedInRoutes,
     @DefaultValue LinkedHashMap<String, List<String>> roles,
     @DefaultValue List<Issuer> issuers,
-    @Nullable String sslBundle) {
+    @Nullable String sslBundle,
+    @DefaultValue Dpop dpop,
+    @DefaultValue LinkedHashMap<String, String> clientCertificates) {
 
-  /** A route with no role, or a blank one, would quietly let nobody in: refused at startup. */
+  @ConstructorBinding
   public SecurityProperties {
     issuers.forEach(Issuer::check);
-    // Boot's one issuer-uri fetches its keys itself: a bundle there would quietly be ignored.
     if (sslBundle != null && issuers.isEmpty()) {
       throw new IllegalArgumentException(SecurityConstants.SSL_BUNDLE_WITHOUT_ISSUERS);
     }
-    // One entry per issuer: two would make its audience and roles unclear.
     var uris = new HashSet<String>();
     for (var issuer : issuers) {
       if (!uris.add(issuer.uri())) {
         throw new IllegalArgumentException(SecurityConstants.ISSUER_TWICE.formatted(issuer.uri()));
       }
     }
+    clientCertificates.forEach(
+        (route, subject) -> {
+          try {
+            new X500Principal(subject);
+          } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                SecurityConstants.CLIENT_SUBJECT_INVALID.formatted(route, subject), e);
+          }
+        });
     roles.forEach(
         (route, names) -> {
           if (names.isEmpty() || names.stream().anyMatch(String::isBlank)) {
             throw new IllegalArgumentException(SecurityConstants.ROLE_MISSING.formatted(route));
           }
         });
+  }
+
+  public SecurityProperties(
+      List<String> publicRoutes,
+      List<String> signedInRoutes,
+      LinkedHashMap<String, List<String>> roles,
+      List<Issuer> issuers,
+      @Nullable String sslBundle) {
+    this(
+        publicRoutes,
+        signedInRoutes,
+        roles,
+        issuers,
+        sslBundle,
+        new Dpop(List.of(), false, null),
+        new LinkedHashMap<>());
+  }
+
+  /**
+   * DPoP (RFC 9449) with ES256 proofs, each taken once across every copy of the app.
+   *
+   * @param proofRoutes routes called before a token exists, such as sign-in: a valid proof is
+   *     enough, and {@link CurrentUser#keyThumbprint()} names its key
+   * @param required every access token must be bound to a key ({@code cnf.jkt}) and come as {@code
+   *     Authorization: DPoP} with that key's proof; a {@code Bearer} token is refused
+   * @param publicUrl the address clients call, such as {@code https://api.example.com}: a proof's
+   *     {@code htu} must be it and the request's path, not the app's own address
+   */
+  public record Dpop(
+      @DefaultValue List<String> proofRoutes, boolean required, @Nullable String publicUrl) {
+
+    public Dpop {
+      if (publicUrl != null) {
+        publicUrl = origin(publicUrl);
+      }
+      if ((!proofRoutes.isEmpty() || required) && publicUrl == null) {
+        throw new IllegalArgumentException(SecurityConstants.DPOP_PUBLIC_URL_MISSING);
+      }
+    }
+
+    public boolean enabled() {
+      return !proofRoutes.isEmpty() || required;
+    }
+
+    private static String origin(String url) {
+      var trimmed = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+      try {
+        var uri = new URI(trimmed);
+        if (uri.isAbsolute()
+            && uri.getHost() != null
+            && uri.getRawPath().isEmpty()
+            && uri.getRawQuery() == null
+            && uri.getRawFragment() == null) {
+          return trimmed;
+        }
+      } catch (URISyntaxException e) {
+        // refused below, with the setting's name
+      }
+      throw new IllegalArgumentException(SecurityConstants.DPOP_PUBLIC_URL_INVALID.formatted(url));
+    }
   }
 
   /**
@@ -67,7 +144,6 @@ public record SecurityProperties(
    */
   public record Issuer(String uri, String audience, List<String> roles) {
 
-    // Constructor binding passes null for a value not set at all.
     void check() {
       if (uri == null
           || uri.isBlank()

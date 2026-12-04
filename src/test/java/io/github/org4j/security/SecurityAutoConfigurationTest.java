@@ -1,6 +1,7 @@
 package io.github.org4j.security;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.x509;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -41,7 +42,8 @@ import org.springframework.web.context.WebApplicationContext;
       "org4j.security.signed-in-routes[0]=/session",
       "org4j.security.roles[/admin/**]=ADMIN",
       "org4j.security.roles[/me/**]=PARTNER",
-      "org4j.security.roles[/shared/**]=ADMIN, PARTNER"
+      "org4j.security.roles[/shared/**]=ADMIN, PARTNER",
+      "org4j.security.client-certificates[/internal/tickets]=CN=keycloak"
     })
 class SecurityAutoConfigurationTest {
 
@@ -82,7 +84,16 @@ class SecurityAutoConfigurationTest {
         return CurrentUser.name() + " " + CurrentUser.hasRealmRole("anonymous");
       }
 
-      @GetMapping({"/signup", "/admin/x", "/me/x", "/shared/x", "/other", "/docs/x", "/session"})
+      @GetMapping({
+        "/signup",
+        "/admin/x",
+        "/me/x",
+        "/shared/x",
+        "/other",
+        "/docs/x",
+        "/session",
+        "/internal/tickets"
+      })
       String any() {
         return "ok";
       }
@@ -111,6 +122,17 @@ class SecurityAutoConfigurationTest {
     mvc.perform(post("/signup")).andExpect(status().isOk());
     mvc.perform(get("/docs/x")).andExpect(status().isOk());
     mvc.perform(get("/signup")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void aClientCertificateRouteLetsOnlyItsClientInWithoutAToken() throws Exception {
+    mvc.perform(get("/internal/tickets").with(x509("tls/keycloak.pem"))).andExpect(status().isOk());
+    mvc.perform(get("/internal/tickets").with(x509("tls/other.pem")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    mvc.perform(get("/internal/tickets")).andExpect(status().isForbidden());
+    mvc.perform(get("/internal/tickets").header("Authorization", "Bearer admin"))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -173,6 +195,24 @@ class SecurityAutoConfigurationTest {
                 new SecurityProperties(
                     List.of(), List.of(), roles("/x/**", List.of()), List.of(), null))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aClientCertificateRouteWithAnInvalidSubjectStopsStartup() {
+    var clients = new java.util.LinkedHashMap<String, String>();
+    clients.put("/internal/**", "not a subject");
+    assertThatThrownBy(
+            () ->
+                new SecurityProperties(
+                    List.of(),
+                    List.of(),
+                    new java.util.LinkedHashMap<>(),
+                    List.of(),
+                    null,
+                    new SecurityProperties.Dpop(List.of(), false, null),
+                    clients))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("/internal/**");
   }
 
   @Test

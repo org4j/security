@@ -18,11 +18,6 @@ import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpReq
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
 
-/**
- * Gives each configured HTTP service group the service's own client-credentials token, from its
- * OAuth2 client registration. A 401 that refuses the token, with no challenge or {@code
- * invalid_token}, drops it and the call is tried once more with a new one.
- */
 public class ServiceTokens implements RestClientHttpServiceGroupConfigurer {
 
   private final OAuth2AuthorizedClientManager manager;

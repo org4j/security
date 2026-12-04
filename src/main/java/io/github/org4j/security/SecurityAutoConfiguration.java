@@ -1,21 +1,36 @@
 package io.github.org4j.security;
 
+import io.github.org4j.valkey.ValkeyKeys;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.ssl.SslBundles;
+import org.springframework.cache.Cache;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManagerResolver;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -29,6 +44,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  * and 401 and 403 answered by the app's own handlers.
  */
 @AutoConfiguration(
+    afterName = SecurityConstants.VALKEY_AUTO_CONFIGURATION,
     beforeName = {
       SecurityConstants.BOOT_WEB_SECURITY,
       SecurityConstants.BOOT_MANAGEMENT_SECURITY,
@@ -50,10 +66,14 @@ public class SecurityAutoConfiguration {
   @Bean
   @ConditionalOnMissingBean
   BearerTokenResolver bearerTokenResolver(SecurityProperties properties) {
-    var routes = properties.publicRoutes().stream().map(SecurityAutoConfiguration::route).toList();
-    RequestMatcher publicRoutes =
-        routes.isEmpty() ? request -> false : new OrRequestMatcher(routes);
-    return new PublicRouteTokenResolver(publicRoutes);
+    // With DPoP required, no Bearer token is read anywhere: such a request stays signed out.
+    if (properties.dpop().required()) {
+      return new PublicRouteTokenResolver(request -> true);
+    }
+    var withoutToken = new ArrayList<>(properties.publicRoutes());
+    withoutToken.addAll(properties.dpop().proofRoutes());
+    withoutToken.addAll(properties.clientCertificates().keySet());
+    return new PublicRouteTokenResolver(routes(withoutToken));
   }
 
   @Bean
@@ -66,7 +86,9 @@ public class SecurityAutoConfiguration {
       KeycloakJwtConverter converter,
       BearerTokenResolver tokens,
       Environment environment,
-      ObjectProvider<SslBundles> bundles) {
+      ObjectProvider<SslBundles> bundles,
+      ObjectProvider<JwtDecoder> decoders,
+      @Qualifier(SecurityConstants.DPOP_REPLAYS_BEAN) ObjectProvider<Cache> replays) {
     // Spring Security applies the Customizer<HttpSecurity> beans first, and the first matching
     // rule wins: a module's own route rule would silently beat the configured ones.
     if (hasRouteRules(http)) {
@@ -76,6 +98,36 @@ public class SecurityAutoConfiguration {
         && environment.containsProperty(SecurityConstants.BOOT_ISSUER_URI)) {
       throw new IllegalStateException(SecurityConstants.ISSUERS_AND_ISSUER_URI);
     }
+    // A bundle not defined stops startup here (NoSuchSslBundleException).
+    var trusted =
+        properties.issuers().isEmpty()
+            ? null
+            : TrustedIssuers.resolver(
+                properties.issuers(),
+                converter,
+                properties.sslBundle() == null
+                    ? null
+                    : bundles.getObject().getBundle(properties.sslBundle()));
+    if (!properties.clientCertificates().isEmpty()) {
+      http.addFilterBefore(
+          new ClientCertificateFilter(properties.clientCertificates(), denied),
+          BearerTokenAuthenticationFilter.class);
+    }
+    var dpop = properties.dpop();
+    var signedOut = dpop.required() ? DpopProofs.challenged(unauthenticated) : unauthenticated;
+    if (dpop.enabled()) {
+      var proofs = DpopProofs.create(dpop, replays.getIfAvailable());
+      var proofRoutes = routes(dpop.proofRoutes());
+      http.addFilterBefore(
+              new DpopProofFilter(proofRoutes, proofs, unauthenticated),
+              BearerTokenAuthenticationFilter.class)
+          .addFilterBefore(
+              proofs.tokenFilter(
+                  trusted == null ? bootIssuer(decoders.getIfAvailable(), converter) : trusted,
+                  proofRoutes,
+                  unauthenticated),
+              BearerTokenAuthenticationFilter.class);
+    }
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -83,6 +135,13 @@ public class SecurityAutoConfiguration {
             routes -> {
               properties
                   .publicRoutes()
+                  .forEach(route -> routes.requestMatchers(route(route)).permitAll());
+              // The proof filter has let only a request with a valid proof this far.
+              dpop.proofRoutes().forEach(route -> routes.requestMatchers(route(route)).permitAll());
+              // The certificate filter has let only the route's own client this far.
+              properties
+                  .clientCertificates()
+                  .keySet()
                   .forEach(route -> routes.requestMatchers(route(route)).permitAll());
               properties
                   .signedInRoutes()
@@ -97,27 +156,37 @@ public class SecurityAutoConfiguration {
               routes.anyRequest().denyAll();
             })
         .exceptionHandling(
-            errors -> errors.authenticationEntryPoint(unauthenticated).accessDeniedHandler(denied))
+            errors -> errors.authenticationEntryPoint(signedOut).accessDeniedHandler(denied))
         .oauth2ResourceServer(
             server -> {
               server
                   .bearerTokenResolver(tokens)
-                  .authenticationEntryPoint(unauthenticated)
+                  .authenticationEntryPoint(signedOut)
                   .accessDeniedHandler(denied);
               // Several trusted issuers, or Boot's one issuer-uri.
-              if (properties.issuers().isEmpty()) {
+              if (trusted == null) {
                 server.jwt(jwt -> jwt.jwtAuthenticationConverter(converter));
               } else {
-                // A bundle not defined stops startup here (NoSuchSslBundleException).
-                var bundle =
-                    properties.sslBundle() == null
-                        ? null
-                        : bundles.getObject().getBundle(properties.sslBundle());
-                server.authenticationManagerResolver(
-                    TrustedIssuers.resolver(properties.issuers(), converter, bundle));
+                server.authenticationManagerResolver(trusted);
               }
             })
         .build();
+  }
+
+  private static AuthenticationManagerResolver<HttpServletRequest> bootIssuer(
+      @Nullable JwtDecoder decoder, KeycloakJwtConverter converter) {
+    if (decoder == null) {
+      throw new IllegalStateException(SecurityConstants.DPOP_WITHOUT_DECODER);
+    }
+    var provider = new JwtAuthenticationProvider(decoder);
+    provider.setJwtAuthenticationConverter(converter);
+    var manager = new ProviderManager(provider);
+    return request -> manager;
+  }
+
+  private static RequestMatcher routes(List<String> routes) {
+    var matchers = routes.stream().map(SecurityAutoConfiguration::route).toList();
+    return matchers.isEmpty() ? request -> false : new OrRequestMatcher(matchers);
   }
 
   static RequestMatcher route(String route) {
@@ -126,6 +195,18 @@ public class SecurityAutoConfiguration {
     return parts.length == 2
         ? paths.matcher(HttpMethod.valueOf(parts[0].toUpperCase(Locale.ROOT)), parts[1].trim())
         : paths.matcher(parts[0]);
+  }
+
+  /** The proofs already taken, kept in Valkey when the app has it. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass(name = SecurityConstants.VALKEY_KEYS)
+  static class DpopReplays {
+
+    @Bean(SecurityConstants.DPOP_REPLAYS_BEAN)
+    @ConditionalOnBean(ValkeyKeys.class)
+    Cache org4jDpopReplays(ValkeyKeys valkey) {
+      return new ReplayCache(valkey);
+    }
   }
 
   // Spring Security looks a configurer up by its raw class; AuthorizeHttpRequestsConfigurer is
