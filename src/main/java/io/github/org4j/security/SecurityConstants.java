@@ -1,5 +1,7 @@
 package io.github.org4j.security;
 
+import java.time.Duration;
+
 /** Where the library's settings live. */
 public final class SecurityConstants {
 
@@ -30,6 +32,38 @@ public final class SecurityConstants {
       "org4j.security.ssl-bundle needs org4j.security.issuers";
 
   static final String BOOT_ISSUER_URI = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
+
+  static final String DPOP = "DPoP";
+  static final String DPOP_SCHEME = "DPoP ";
+  static final String DPOP_CHALLENGE = "DPoP error=\"invalid_dpop_proof\", algs=\"ES256\"";
+  static final String INVALID_DPOP_PROOF = "invalid_dpop_proof";
+  static final String DPOP_ALGORITHM = "ES256";
+  static final String ALG_HEADER = "alg";
+  static final String JWK_HEADER = "jwk";
+  static final String CNF_CLAIM = "cnf";
+  static final String JKT = "jkt";
+  static final String KEY_THUMBPRINT_ATTRIBUTE = "io.github.org4j.security.keyThumbprint";
+  static final String DPOP_REPLAYS_BEAN = "org4jDpopReplays";
+  static final String DPOP_REPLAY_KIND = "dpop-proof";
+  // Longer than any proof lives: its iat may be 30 seconds either side of now.
+  static final Duration DPOP_REPLAY_TTL = Duration.ofMinutes(2);
+  static final String DPOP_TAKE_SCRIPT =
+      "return redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) and 1 or 0";
+  static final String DPOP_HASH = "SHA-256";
+  static final String VALKEY_AUTO_CONFIGURATION = "io.github.org4j.valkey.ValkeyAutoConfiguration";
+  static final String VALKEY_KEYS = "io.github.org4j.valkey.ValkeyKeys";
+
+  static final String DPOP_PUBLIC_URL_MISSING =
+      "org4j.security.dpop.proof-routes and org4j.security.dpop.required need"
+          + " org4j.security.dpop.public-url, the address clients call";
+  static final String DPOP_PUBLIC_URL_INVALID =
+      "org4j.security.dpop.public-url %s must be an absolute address without a path";
+  static final String DPOP_WITHOUT_VALKEY =
+      "DPoP proofs are remembered in Valkey so each works once: add org4j's valkey library";
+  static final String DPOP_WITHOUT_DECODER =
+      "org4j.security.dpop.required needs a JwtDecoder (Boot's issuer-uri) or org4j.security.issuers";
+  static final String DPOP_PROOF_MISSING = "Exactly one DPoP proof is needed";
+  static final String DPOP_ONLY_ES256 = "A DPoP proof must be signed with ES256";
 
   static final String METHOD_SEPARATOR = " ";
 

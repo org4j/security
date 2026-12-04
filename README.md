@@ -29,6 +29,9 @@ startup, as do an incomplete issuer and one issuer listed twice.
 | `org4j.security.roles` | each route and the realm role it needs, in order, e.g. `"[/api/v1/admin/**]": ADMIN` |
 | `org4j.security.issuers[n].uri`, `.audience`, `.roles` | trusted issuers, instead of Boot's one `issuer-uri`: each issuer's URI (its tokens' `iss`), the audience its tokens must name, and the realm roles it may grant (others in its tokens are dropped); all three required |
 | `org4j.security.ssl-bundle` | an SSL bundle (`spring.ssl.bundle.*`) whose trust store the trusted issuers' keys are fetched with, for a Keycloak whose certificate comes from the app's own CA; unset, the JVM's trust store. Needs `issuers`; a bundle not defined stops startup |
+| `org4j.security.dpop.proof-routes` | routes called before a token exists, such as sign-in: a valid DPoP proof is enough, and no token is read |
+| `org4j.security.dpop.required` | every access token must be bound to a key (`cnf.jkt`) and come as `Authorization: DPoP` with that key's proof; a `Bearer` token is refused |
+| `org4j.security.dpop.public-url` | the address clients call, e.g. `https://api.example.com`: a proof's `htu` must be it and the request's path. Needed by the two above |
 | `org4j.security.service-tokens.groups` | HTTP service groups and the OAuth2 client registration (`spring.security.oauth2.client.registration.<id>`) their calls take a client-credentials token from |
 | `org4j.security.service-tokens.connect-timeout` | 5s: a token request's wait for a connection |
 | `org4j.security.service-tokens.read-timeout` | 10s: a token request's wait for its answer |
@@ -54,6 +57,16 @@ servlet request, which a job's call has not), its token requests over Boot's `Re
 Without registrations nothing changes. The registration's secret comes from Vault.
 
 
+## DPoP
+
+A proof (RFC 9449) is checked by Spring Security's own validators, made stricter: signed with
+ES256 only, its `htm` the request's method, its `htu` the `public-url` and the request's path, its
+`iat` within 30 seconds, and its `jti` taken once in Valkey (`SET NX`), so a proof works once
+across every copy of the app. With a token, the proof also carries the token's hash (`ath`) and
+its key is the one the token is bound to. A refused proof is a 401 with
+`WWW-Authenticate: DPoP error="invalid_dpop_proof", algs="ES256"`. DPoP needs org4j's `valkey`
+library; without it, startup stops.
+
 ## Who is calling
 
 | Call | Gives |
@@ -61,6 +74,7 @@ Without registrations nothing changes. The registration's secret comes from Vaul
 | `CurrentUser.name()` | the token's `preferred_username`, or its subject without one |
 | `CurrentUser.id()` | the token's subject |
 | `CurrentUser.clientId()` | the client the token was issued to (`azp`) |
+| `CurrentUser.keyThumbprint()` | the thumbprint (RFC 7638) of the key whose DPoP proof came with the request: the proof's key on a proof route, the token's bound key elsewhere; null without DPoP |
 | `CurrentUser.hasRealmRole("merchant-admin")` | whether the caller holds a realm role, by its Keycloak name, so no app rebuilds the `ROLE_*` authority |
 
 Without a token, on a public route too, there is no caller: null, and no role.
@@ -95,7 +109,8 @@ the error library on the classpath, its `ProblemSecurityHandler` is both, so the
 - `./gradlew test`:
   - route rules, methods in any case, and public routes with stale tokens;
   - module customizers, the token converter, and who is calling (no one on a public route);
-  - `PublicAddresses`, and service tokens armed and dormant.
+  - `PublicAddresses`, and service tokens armed and dormant;
+  - DPoP: proof routes, bound tokens, method, address, age, algorithm, single use and settings.
 - `./gradlew integrationTest`: a real Keycloak with password and client-credentials tokens.
   - Roles, the audience, stale tokens on public routes, and a module's refusing filter.
   - Service tokens: a role check, one retry on 401, and a rotated secret.
@@ -103,3 +118,4 @@ the error library on the classpath, its `ProblemSecurityHandler` is both, so the
     another audience, a role the issuer may not grant, and a client without the route's role.
   - A Keycloak over HTTPS only, its certificate from a test CA (`tls/`) the JVM doesn't trust: the
     token and the keys go over the SSL bundles.
+  - The DPoP replay store on a real Valkey: one proof taken once, also under 20 concurrent requests.

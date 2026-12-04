@@ -6,6 +6,8 @@ import org.springframework.security.authentication.AuthenticationTrustResolverIm
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * Who is calling, from the current request's token. Without a token, including on a public route
@@ -47,6 +49,20 @@ public final class CurrentUser {
     var wanted = KeycloakJwtConverter.authority(realmRole);
     return caller.getAuthorities().stream()
         .anyMatch(authority -> wanted.equals(authority.getAuthority()));
+  }
+
+  /**
+   * The thumbprint (RFC 7638) of the key whose DPoP proof came with this request: on a proof route
+   * the proof's key, with a DPoP-bound token the key it is bound to. Null without a DPoP proof.
+   */
+  public static @Nullable String keyThumbprint() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    return attributes != null
+            && attributes.getAttribute(
+                    SecurityConstants.KEY_THUMBPRINT_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+                instanceof String thumbprint
+        ? thumbprint
+        : null;
   }
 
   private static @Nullable Authentication caller() {
