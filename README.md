@@ -75,6 +75,7 @@ library; without it, startup stops.
 | `CurrentUser.id()` | the token's subject |
 | `CurrentUser.clientId()` | the client the token was issued to (`azp`) |
 | `CurrentUser.keyThumbprint()` | the thumbprint (RFC 7638) of the key whose DPoP proof came with the request: the proof's key on a proof route, the token's bound key elsewhere; null without DPoP |
+| `CurrentUser.requiredId()`, `CurrentUser.requiredKeyThumbprint()` | the same, or a refusal (`AuthenticationCredentialsNotFoundException`) that the error library answers with 401 when there is none |
 | `CurrentUser.hasRealmRole("merchant-admin")` | whether the caller holds a realm role, by its Keycloak name, so no app rebuilds the `ROLE_*` authority |
 
 Without a token, on a public route too, there is no caller: null, and no role.

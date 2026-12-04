@@ -1,6 +1,7 @@
 package io.github.org4j.security;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.core.Authentication;
@@ -22,6 +23,15 @@ public final class CurrentUser {
 
   public static @Nullable String id() {
     return caller() instanceof JwtAuthenticationToken token ? token.getToken().getSubject() : null;
+  }
+
+  /** The caller's subject; without one, a refusal the error library answers with 401. */
+  public static String requiredId() {
+    var id = id();
+    if (id == null) {
+      throw new AuthenticationCredentialsNotFoundException(SecurityConstants.NO_CALLER);
+    }
+    return id;
   }
 
   public static @Nullable String clientId() {
@@ -48,6 +58,15 @@ public final class CurrentUser {
                 instanceof String thumbprint
         ? thumbprint
         : null;
+  }
+
+  /** The DPoP key's thumbprint; without one, a refusal the error library answers with 401. */
+  public static String requiredKeyThumbprint() {
+    var thumbprint = keyThumbprint();
+    if (thumbprint == null) {
+      throw new AuthenticationCredentialsNotFoundException(SecurityConstants.NO_KEY);
+    }
+    return thumbprint;
   }
 
   private static @Nullable Authentication caller() {

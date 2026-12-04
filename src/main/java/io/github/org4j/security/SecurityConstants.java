@@ -41,6 +41,8 @@ public final class SecurityConstants {
   static final String CNF_CLAIM = "cnf";
   static final String JKT = "jkt";
   static final String KEY_THUMBPRINT_ATTRIBUTE = "io.github.org4j.security.keyThumbprint";
+  static final String NO_CALLER = "The request has no caller";
+  static final String NO_KEY = "The request has no DPoP key";
   static final String DPOP_REPLAYS_BEAN = "org4jDpopReplays";
   static final String DPOP_REPLAY_KIND = "dpop-proof";
   static final Duration DPOP_REPLAY_TTL = Duration.ofMinutes(2);

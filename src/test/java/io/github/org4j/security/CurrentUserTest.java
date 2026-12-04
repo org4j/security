@@ -1,16 +1,21 @@
 package io.github.org4j.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class CurrentUserTest {
 
@@ -46,6 +51,27 @@ class CurrentUserTest {
             .build();
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     assertThat(CurrentUser.id()).isEqualTo("4f9c2c1e-0000-4000-8000-000000000001");
+    assertThat(CurrentUser.requiredId()).isEqualTo("4f9c2c1e-0000-4000-8000-000000000001");
+  }
+
+  @Test
+  void aRequiredCallerOrKeyThatIsMissingIsARefusal() {
+    assertThatThrownBy(CurrentUser::requiredId)
+        .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
+    assertThatThrownBy(CurrentUser::requiredKeyThumbprint)
+        .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
+  }
+
+  @Test
+  void aRequiredKeyIsTheOneTheRequestCarries() {
+    var request = new MockHttpServletRequest();
+    request.setAttribute(SecurityConstants.KEY_THUMBPRINT_ATTRIBUTE, "thumbprint");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      assertThat(CurrentUser.requiredKeyThumbprint()).isEqualTo("thumbprint");
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
   }
 
   @Test
