@@ -5,6 +5,7 @@ import java.net.URISyntaxException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import javax.security.auth.x500.X500Principal;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
@@ -29,6 +30,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     JVM's trust store
  * @param dpop DPoP (RFC 9449): routes that take a key's proof instead of a token, and tokens bound
  *     to a key
+ * @param clientCertificates routes kept for one client, each with its certificate's subject, such
+ *     as {@code CN=keycloak}: no token is read there, and any other client is refused
  */
 @ConfigurationProperties(SecurityConstants.PROPERTIES_PREFIX)
 public record SecurityProperties(
@@ -37,7 +40,8 @@ public record SecurityProperties(
     @DefaultValue LinkedHashMap<String, List<String>> roles,
     @DefaultValue List<Issuer> issuers,
     @Nullable String sslBundle,
-    @DefaultValue Dpop dpop) {
+    @DefaultValue Dpop dpop,
+    @DefaultValue LinkedHashMap<String, String> clientCertificates) {
 
   @ConstructorBinding
   public SecurityProperties {
@@ -51,6 +55,15 @@ public record SecurityProperties(
         throw new IllegalArgumentException(SecurityConstants.ISSUER_TWICE.formatted(issuer.uri()));
       }
     }
+    clientCertificates.forEach(
+        (route, subject) -> {
+          try {
+            new X500Principal(subject);
+          } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                SecurityConstants.CLIENT_SUBJECT_INVALID.formatted(route, subject), e);
+          }
+        });
     roles.forEach(
         (route, names) -> {
           if (names.isEmpty() || names.stream().anyMatch(String::isBlank)) {
@@ -65,7 +78,14 @@ public record SecurityProperties(
       LinkedHashMap<String, List<String>> roles,
       List<Issuer> issuers,
       @Nullable String sslBundle) {
-    this(publicRoutes, signedInRoutes, roles, issuers, sslBundle, new Dpop(List.of(), false, null));
+    this(
+        publicRoutes,
+        signedInRoutes,
+        roles,
+        issuers,
+        sslBundle,
+        new Dpop(List.of(), false, null),
+        new LinkedHashMap<>());
   }
 
   /**

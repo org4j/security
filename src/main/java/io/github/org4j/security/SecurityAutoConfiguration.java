@@ -72,6 +72,7 @@ public class SecurityAutoConfiguration {
     }
     var withoutToken = new ArrayList<>(properties.publicRoutes());
     withoutToken.addAll(properties.dpop().proofRoutes());
+    withoutToken.addAll(properties.clientCertificates().keySet());
     return new PublicRouteTokenResolver(routes(withoutToken));
   }
 
@@ -107,6 +108,11 @@ public class SecurityAutoConfiguration {
                 properties.sslBundle() == null
                     ? null
                     : bundles.getObject().getBundle(properties.sslBundle()));
+    if (!properties.clientCertificates().isEmpty()) {
+      http.addFilterBefore(
+          new ClientCertificateFilter(properties.clientCertificates(), denied),
+          BearerTokenAuthenticationFilter.class);
+    }
     var dpop = properties.dpop();
     var signedOut = dpop.required() ? DpopProofs.challenged(unauthenticated) : unauthenticated;
     if (dpop.enabled()) {
@@ -132,6 +138,11 @@ public class SecurityAutoConfiguration {
                   .forEach(route -> routes.requestMatchers(route(route)).permitAll());
               // The proof filter has let only a request with a valid proof this far.
               dpop.proofRoutes().forEach(route -> routes.requestMatchers(route(route)).permitAll());
+              // The certificate filter has let only the route's own client this far.
+              properties
+                  .clientCertificates()
+                  .keySet()
+                  .forEach(route -> routes.requestMatchers(route(route)).permitAll());
               properties
                   .signedInRoutes()
                   .forEach(route -> routes.requestMatchers(route(route)).authenticated());

@@ -29,6 +29,7 @@ startup, as do an incomplete issuer and one issuer listed twice.
 | `org4j.security.roles` | each route and the realm role it needs, in order, e.g. `"[/api/v1/admin/**]": ADMIN` |
 | `org4j.security.issuers[n].uri`, `.audience`, `.roles` | trusted issuers, instead of Boot's one `issuer-uri`: each issuer's URI (its tokens' `iss`), the audience its tokens must name, and the realm roles it may grant (others in its tokens are dropped); all three required |
 | `org4j.security.ssl-bundle` | an SSL bundle (`spring.ssl.bundle.*`) whose trust store the trusted issuers' keys are fetched with, for a Keycloak whose certificate comes from the app's own CA; unset, the JVM's trust store. Needs `issuers`; a bundle not defined stops startup |
+| `org4j.security.client-certificates` | routes kept for one client, by its certificate's subject, e.g. `"[POST /internal/v1/tickets/take]": CN=keycloak`: no token is read, and any other client, or none, gets 403. For a service that calls before any token exists, over mutual TLS |
 | `org4j.security.dpop.proof-routes` | routes called before a token exists, such as sign-in: a valid DPoP proof is enough, and no token is read |
 | `org4j.security.dpop.required` | every access token must be bound to a key (`cnf.jkt`) and come as `Authorization: DPoP` with that key's proof; a `Bearer` token is refused |
 | `org4j.security.dpop.public-url` | the address clients call, e.g. `https://api.example.com`: a proof's `htu` must be it and the request's path. Needed by the two above |
@@ -108,7 +109,8 @@ the error library on the classpath, its `ProblemSecurityHandler` is both, so the
 ## Tests
 
 - `./gradlew test`:
-  - route rules, methods in any case, and public routes with stale tokens;
+  - route rules, methods in any case, public routes with stale tokens, and routes kept for one
+    client certificate;
   - module customizers, the token converter, and who is calling (no one on a public route);
   - `PublicAddresses`, and service tokens armed and dormant;
   - DPoP: proof routes, bound tokens, method, address, age, algorithm, single use and settings.

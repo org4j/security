@@ -43,6 +43,9 @@ public final class SecurityConstants {
   static final String KEY_THUMBPRINT_ATTRIBUTE = "io.github.org4j.security.keyThumbprint";
   static final String NO_CALLER = "The request has no caller";
   static final String NO_KEY = "The request has no DPoP key";
+  static final String CLIENT_CERTIFICATES_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
+  static final String NOT_THE_CLIENT = "The client certificate is not the one the route is for";
+  static final String CLIENT_SUBJECT_INVALID = "Route %s names no valid certificate subject: %s";
   static final String DPOP_REPLAYS_BEAN = "org4jDpopReplays";
   static final String DPOP_REPLAY_KIND = "dpop-proof";
   static final Duration DPOP_REPLAY_TTL = Duration.ofMinutes(2);
