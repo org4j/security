@@ -66,9 +66,12 @@ public class SecurityAutoConfiguration {
   @Bean
   @ConditionalOnMissingBean
   BearerTokenResolver bearerTokenResolver(SecurityProperties properties) {
-    // With DPoP required, no Bearer token is read anywhere: such a request stays signed out.
+    // With DPoP required, a Bearer token is read on the bearer routes only: elsewhere such a
+    // request
+    // stays signed out.
     if (properties.dpop().required()) {
-      return new PublicRouteTokenResolver(request -> true);
+      var bearer = routes(properties.dpop().bearerRoutes());
+      return new PublicRouteTokenResolver(request -> !bearer.matches(request));
     }
     var withoutToken = new ArrayList<>(properties.publicRoutes());
     withoutToken.addAll(properties.dpop().proofRoutes());

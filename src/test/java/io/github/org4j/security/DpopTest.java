@@ -53,31 +53,38 @@ import org.springframework.web.context.WebApplicationContext;
       "org4j.security.dpop.public-url=https://api.example.test",
       "org4j.security.dpop.proof-routes[0]=POST /codes",
       "org4j.security.dpop.required=true",
-      "org4j.security.signed-in-routes[0]=/me"
+      "org4j.security.dpop.bearer-routes[0]=/staff/**",
+      "org4j.security.signed-in-routes[0]=/me",
+      "org4j.security.signed-in-routes[1]=/staff/**"
     })
 class DpopTest {
 
   private static final String PUBLIC = "https://api.example.test";
   private static final String BOUND = "bound:";
+  private static final String UNBOUND = "unbound";
 
   @Configuration
   @EnableAutoConfiguration
   static class App {
 
-    // An access token "bound:<thumbprint>" is bound to that key, as Keycloak's cnf.jkt says.
+    // An access token "bound:<thumbprint>" is bound to that key, as Keycloak's cnf.jkt says;
+    // "unbound" is bound to none.
     @Bean
     JwtDecoder jwtDecoder() {
       return token -> {
-        if (!token.startsWith(BOUND)) {
+        if (!token.startsWith(BOUND) && !token.equals(UNBOUND)) {
           throw new BadJwtException("bad token");
         }
-        return Jwt.withTokenValue(token)
-            .header("alg", "RS256")
-            .claim("preferred_username", "aziz")
-            .claim("cnf", Map.of("jkt", token.substring(BOUND.length())))
-            .issuedAt(Instant.now())
-            .expiresAt(Instant.now().plusSeconds(60))
-            .build();
+        var jwt =
+            Jwt.withTokenValue(token)
+                .header("alg", "RS256")
+                .claim("preferred_username", "aziz")
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60));
+        if (token.startsWith(BOUND)) {
+          jwt.claim("cnf", Map.of("jkt", token.substring(BOUND.length())));
+        }
+        return jwt.build();
       };
     }
 
@@ -94,7 +101,7 @@ class DpopTest {
         return CurrentUser.keyThumbprint();
       }
 
-      @GetMapping("/me")
+      @GetMapping({"/me", "/staff/me"})
       String me() {
         return CurrentUser.name() + " " + CurrentUser.keyThumbprint();
       }
@@ -178,6 +185,19 @@ class DpopTest {
   @Test
   void aBearerTokenIsRefusedWhenDpopIsRequired() throws Exception {
     mvc.perform(get("/me").header("Authorization", "Bearer " + BOUND + thumbprint(key)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void aBearerTokenSignsInOnABearerRoute() throws Exception {
+    mvc.perform(get("/staff/me").header("Authorization", "Bearer " + UNBOUND))
+        .andExpect(status().isOk())
+        .andExpect(content().string("aziz null"));
+  }
+
+  @Test
+  void anUnboundTokenIsRefusedOffTheBearerRoutes() throws Exception {
+    mvc.perform(get("/me").header("Authorization", "Bearer " + UNBOUND))
         .andExpect(status().isUnauthorized());
   }
 
