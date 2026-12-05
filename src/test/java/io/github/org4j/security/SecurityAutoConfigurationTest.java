@@ -209,7 +209,7 @@ class SecurityAutoConfigurationTest {
                     new java.util.LinkedHashMap<>(),
                     List.of(),
                     null,
-                    new SecurityProperties.Dpop(List.of(), false, null),
+                    new SecurityProperties.Dpop(List.of(), false, null, List.of()),
                     clients))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("/internal/**");
