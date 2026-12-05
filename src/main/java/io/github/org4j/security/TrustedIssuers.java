@@ -39,7 +39,8 @@ final class TrustedIssuers {
       var granted =
           issuer.roles().stream().map(KeycloakJwtConverter::authority).collect(Collectors.toSet());
       var provider =
-          new JwtAuthenticationProvider(decoder(issuer.uri(), issuer.audience(), bundle));
+          new JwtAuthenticationProvider(
+              decoder(issuer.uri(), issuer.audience(), issuer.jwkSetUri(), bundle));
       provider.setJwtAuthenticationConverter(
           jwt -> {
             var token = converter.convert(jwt);
@@ -62,19 +63,23 @@ final class TrustedIssuers {
         });
   }
 
-  static JwtDecoder decoder(String uri, String audience, @Nullable SslBundle bundle) {
+  static JwtDecoder decoder(
+      String uri, String audience, @Nullable String jwkSetUri, @Nullable SslBundle bundle) {
     return new SupplierJwtDecoder(
         () -> {
-          var location = NimbusJwtDecoder.withIssuerLocation(uri);
-          // Its discovery document and keys, over the bundle's trust (JDK client: host names are
-          // checked).
-          if (bundle != null) {
-            location.restOperations(
-                new RestTemplate(
-                    new JdkClientHttpRequestFactory(
-                        HttpClient.newBuilder().sslContext(bundle.createSslContext()).build())));
-          }
-          var decoder = location.build();
+          // Its discovery document and keys, or its keys alone, over the bundle's trust (JDK
+          // client:
+          // host names are checked).
+          var rest =
+              bundle == null
+                  ? new RestTemplate()
+                  : new RestTemplate(
+                      new JdkClientHttpRequestFactory(
+                          HttpClient.newBuilder().sslContext(bundle.createSslContext()).build()));
+          var decoder =
+              jwkSetUri == null
+                  ? NimbusJwtDecoder.withIssuerLocation(uri).restOperations(rest).build()
+                  : NimbusJwtDecoder.withJwkSetUri(jwkSetUri).restOperations(rest).build();
           decoder.setJwtValidator(
               new DelegatingOAuth2TokenValidator<>(
                   JwtValidators.createDefaultWithIssuer(uri),

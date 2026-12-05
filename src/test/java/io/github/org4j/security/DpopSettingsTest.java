@@ -10,29 +10,47 @@ class DpopSettingsTest {
 
   @Test
   void proofRoutesOrRequiredDpopNeedThePublicUrl() {
-    assertThatThrownBy(() -> new SecurityProperties.Dpop(List.of("POST /codes"), false, null))
+    assertThatThrownBy(
+            () -> new SecurityProperties.Dpop(List.of("POST /codes"), false, null, List.of()))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("org4j.security.dpop.public-url");
-    assertThatThrownBy(() -> new SecurityProperties.Dpop(List.of(), true, null))
+    assertThatThrownBy(() -> new SecurityProperties.Dpop(List.of(), true, null, List.of()))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("org4j.security.dpop.public-url");
   }
 
   @Test
   void thePublicUrlIsAnAbsoluteAddressWithoutAPath() {
-    assertThatThrownBy(() -> new SecurityProperties.Dpop(List.of(), true, "api.example.test"))
+    assertThatThrownBy(
+            () -> new SecurityProperties.Dpop(List.of(), true, "api.example.test", List.of()))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
-            () -> new SecurityProperties.Dpop(List.of(), true, "https://api.example.test/v1"))
+            () ->
+                new SecurityProperties.Dpop(
+                    List.of(), true, "https://api.example.test/v1", List.of()))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(
-            new SecurityProperties.Dpop(List.of(), true, "https://api.example.test/").publicUrl())
+            new SecurityProperties.Dpop(List.of(), true, "https://api.example.test/", List.of())
+                .publicUrl())
         .isEqualTo("https://api.example.test");
   }
 
   @Test
+  void bearerRoutesNeedDpopRequired() {
+    assertThatThrownBy(
+            () ->
+                new SecurityProperties.Dpop(
+                    List.of("POST /codes"),
+                    false,
+                    "https://api.example.test",
+                    List.of("/staff/**")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("org4j.security.dpop.required");
+  }
+
+  @Test
   void withoutDpopNothingIsNeeded() {
-    assertThat(new SecurityProperties.Dpop(List.of(), false, null).enabled()).isFalse();
+    assertThat(new SecurityProperties.Dpop(List.of(), false, null, List.of()).enabled()).isFalse();
   }
 
   @Test
@@ -40,7 +58,9 @@ class DpopSettingsTest {
     assertThatThrownBy(
             () ->
                 DpopProofs.create(
-                    new SecurityProperties.Dpop(List.of(), true, "https://api.example.test"), null))
+                    new SecurityProperties.Dpop(
+                        List.of(), true, "https://api.example.test", List.of()),
+                    null))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("Valkey");
   }

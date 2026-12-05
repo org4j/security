@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.ResourceBundle;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,6 +41,9 @@ class TrustedIssuersIT {
   private static final ParameterizedTypeReference<Map<String, Object>> JSON =
       new ParameterizedTypeReference<>() {};
 
+  // Its tokens name an address the app can't reach; its keys come from inside.
+  private static final String INSIDE = "https://keycloak.invalid";
+
   @Container
   static final GenericContainer<?> KEYCLOAK =
       new GenericContainer<>(ResourceBundle.getBundle("images").getString("keycloak"))
@@ -50,6 +54,8 @@ class TrustedIssuersIT {
           .withCopyToContainer(realm("other"), "/opt/keycloak/data/import/other-realm.json")
           .withCopyToContainer(realm("rogue"), "/opt/keycloak/data/import/rogue-realm.json")
           .withCopyToContainer(realm("lent"), "/opt/keycloak/data/import/lent-realm.json")
+          .withCopyToContainer(
+              realm("inside", INSIDE), "/opt/keycloak/data/import/inside-realm.json")
           .withExposedPorts(8080)
           .waitingFor(
               Wait.forHttp("/realms/rogue")
@@ -68,6 +74,12 @@ class TrustedIssuersIT {
     registry.add("org4j.security.issuers[2].uri", () -> keycloak() + "/realms/lent");
     registry.add("org4j.security.issuers[2].audience", () -> "demo-api");
     registry.add("org4j.security.issuers[2].roles", () -> "admin");
+    registry.add("org4j.security.issuers[3].uri", () -> INSIDE + "/realms/inside");
+    registry.add("org4j.security.issuers[3].audience", () -> "demo-api");
+    registry.add("org4j.security.issuers[3].roles", () -> "adapter_client");
+    registry.add(
+        "org4j.security.issuers[3].jwk-set-uri",
+        () -> keycloak() + "/realms/inside/protocol/openid-connect/certs");
   }
 
   @Configuration(proxyBeanMethods = false)
@@ -91,6 +103,11 @@ class TrustedIssuersIT {
     call(token("other", "demo-app", "app-secret")).expectStatus().isOk();
     // No list of clients in the service: the issuer's audience and role are the whole grant.
     call(token("other", "rotating", "rotating-secret")).expectStatus().isOk();
+  }
+
+  @Test
+  void anIssuerReachedOnlyByItsKeysAddressIsLetIn() {
+    call(token("inside", "demo-app", "app-secret")).expectStatus().isOk();
   }
 
   @Test
@@ -150,11 +167,17 @@ class TrustedIssuersIT {
   }
 
   private static Transferable realm(String name) {
+    return realm(name, null);
+  }
+
+  private static Transferable realm(String name, @Nullable String frontendUrl) {
     try {
       var demo =
           new ClassPathResource("demo-realm.json").getContentAsString(StandardCharsets.UTF_8);
+      var attributes =
+          frontendUrl == null ? "" : ", \"attributes\": {\"frontendUrl\": \"" + frontendUrl + "\"}";
       return Transferable.of(
-          demo.replaceFirst("\"realm\": \"demo\"", "\"realm\": \"" + name + "\""));
+          demo.replaceFirst("\"realm\": \"demo\"", "\"realm\": \"" + name + "\"" + attributes));
     } catch (IOException e) {
       throw new IllegalStateException(e);
     }

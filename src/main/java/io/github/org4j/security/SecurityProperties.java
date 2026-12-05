@@ -84,7 +84,7 @@ public record SecurityProperties(
         roles,
         issuers,
         sslBundle,
-        new Dpop(List.of(), false, null),
+        new Dpop(List.of(), false, null, List.of()),
         new LinkedHashMap<>());
   }
 
@@ -97,9 +97,14 @@ public record SecurityProperties(
    *     Authorization: DPoP} with that key's proof; a {@code Bearer} token is refused
    * @param publicUrl the address clients call, such as {@code https://api.example.com}: a proof's
    *     {@code htu} must be it and the request's path, not the app's own address
+   * @param bearerRoutes routes that take a {@code Bearer} token although DPoP is {@code required},
+   *     such as staff routes called from a browser; needs {@code required}
    */
   public record Dpop(
-      @DefaultValue List<String> proofRoutes, boolean required, @Nullable String publicUrl) {
+      @DefaultValue List<String> proofRoutes,
+      boolean required,
+      @Nullable String publicUrl,
+      @DefaultValue List<String> bearerRoutes) {
 
     public Dpop {
       if (publicUrl != null) {
@@ -107,6 +112,9 @@ public record SecurityProperties(
       }
       if ((!proofRoutes.isEmpty() || required) && publicUrl == null) {
         throw new IllegalArgumentException(SecurityConstants.DPOP_PUBLIC_URL_MISSING);
+      }
+      if (!bearerRoutes.isEmpty() && !required) {
+        throw new IllegalArgumentException(SecurityConstants.DPOP_BEARER_ROUTES_WITHOUT_REQUIRED);
       }
     }
 
@@ -141,8 +149,12 @@ public record SecurityProperties(
    * @param uri the issuer, as its tokens' {@code iss} says, e.g. a Keycloak realm's URL
    * @param audience the audience its tokens must name: this API
    * @param roles the realm roles this issuer may grant
+   * @param jwkSetUri where its keys are fetched, when the app reaches the issuer by another address
+   *     than its tokens' {@code iss}, such as Keycloak inside the network; unset, from the issuer's
+   *     discovery document
    */
-  public record Issuer(String uri, String audience, List<String> roles) {
+  public record Issuer(
+      String uri, String audience, List<String> roles, @Nullable String jwkSetUri) {
 
     void check() {
       if (uri == null

@@ -55,6 +55,9 @@ public final class SecurityConstants {
   static final String VALKEY_AUTO_CONFIGURATION = "io.github.org4j.valkey.ValkeyAutoConfiguration";
   static final String VALKEY_KEYS = "io.github.org4j.valkey.ValkeyKeys";
 
+  static final String DPOP_BEARER_ROUTES_WITHOUT_REQUIRED =
+      "org4j.security.dpop.bearer-routes needs org4j.security.dpop.required";
+
   static final String DPOP_PUBLIC_URL_MISSING =
       "org4j.security.dpop.proof-routes and org4j.security.dpop.required need"
           + " org4j.security.dpop.public-url, the address clients call";

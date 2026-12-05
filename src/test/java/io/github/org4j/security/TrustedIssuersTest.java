@@ -20,12 +20,14 @@ class TrustedIssuersTest {
 
   @Test
   void anIssuerWithoutItsUriAudienceOrRolesStopsStartup() {
-    assertThatThrownBy(() -> properties(new SecurityProperties.Issuer(" ", "api", List.of("r"))))
+    assertThatThrownBy(
+            () -> properties(new SecurityProperties.Issuer(" ", "api", List.of("r"), null)))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> properties(new SecurityProperties.Issuer(URI, " ", List.of("r"))))
+    assertThatThrownBy(
+            () -> properties(new SecurityProperties.Issuer(URI, " ", List.of("r"), null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage(SecurityConstants.ISSUER_INCOMPLETE.formatted(URI));
-    assertThatThrownBy(() -> properties(new SecurityProperties.Issuer(URI, "api", List.of())))
+    assertThatThrownBy(() -> properties(new SecurityProperties.Issuer(URI, "api", List.of(), null)))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> start("org4j.security.issuers[0].uri=" + URI))
         .hasRootCauseInstanceOf(IllegalArgumentException.class)
@@ -38,8 +40,8 @@ class TrustedIssuersTest {
     assertThatThrownBy(
             () ->
                 properties(
-                    new SecurityProperties.Issuer(URI, "api", List.of("r")),
-                    new SecurityProperties.Issuer(URI, "api", List.of("s"))))
+                    new SecurityProperties.Issuer(URI, "api", List.of("r"), null),
+                    new SecurityProperties.Issuer(URI, "api", List.of("s"), null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage(SecurityConstants.ISSUER_TWICE.formatted(URI));
   }

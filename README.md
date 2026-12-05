@@ -28,10 +28,12 @@ startup, as do an incomplete issuer and one issuer listed twice.
 | `org4j.security.signed-in-routes` | routes any caller with a valid token may call, whatever its roles; the operation decides what it gives |
 | `org4j.security.roles` | each route and the realm role it needs, in order, e.g. `"[/api/v1/admin/**]": ADMIN` |
 | `org4j.security.issuers[n].uri`, `.audience`, `.roles` | trusted issuers, instead of Boot's one `issuer-uri`: each issuer's URI (its tokens' `iss`), the audience its tokens must name, and the realm roles it may grant (others in its tokens are dropped); all three required |
+| `org4j.security.issuers[n].jwk-set-uri` | where that issuer's keys are fetched, when the app reaches it by another address than its tokens' `iss` (Keycloak inside the network); unset, from its discovery document |
 | `org4j.security.ssl-bundle` | an SSL bundle (`spring.ssl.bundle.*`) whose trust store the trusted issuers' keys are fetched with, for a Keycloak whose certificate comes from the app's own CA; unset, the JVM's trust store. Needs `issuers`; a bundle not defined stops startup |
 | `org4j.security.client-certificates` | routes kept for one client, by its certificate's subject, e.g. `"[POST /internal/v1/tickets/take]": CN=keycloak`: no token is read, and any other client, or none, gets 403. For a service that calls before any token exists, over mutual TLS |
 | `org4j.security.dpop.proof-routes` | routes called before a token exists, such as sign-in: a valid DPoP proof is enough, and no token is read |
 | `org4j.security.dpop.required` | every access token must be bound to a key (`cnf.jkt`) and come as `Authorization: DPoP` with that key's proof; a `Bearer` token is refused |
+| `org4j.security.dpop.bearer-routes` | routes that take a `Bearer` token although DPoP is `required`, such as staff routes called from a browser; needs `required` |
 | `org4j.security.dpop.public-url` | the address clients call, e.g. `https://api.example.com`: a proof's `htu` must be it and the request's path. Needed by the two above |
 | `org4j.security.service-tokens.groups` | HTTP service groups and the OAuth2 client registration (`spring.security.oauth2.client.registration.<id>`) their calls take a client-credentials token from |
 | `org4j.security.service-tokens.connect-timeout` | 5s: a token request's wait for a connection |
@@ -113,11 +115,13 @@ the error library on the classpath, its `ProblemSecurityHandler` is both, so the
     client certificate;
   - module customizers, the token converter, and who is calling (no one on a public route);
   - `PublicAddresses`, and service tokens armed and dormant;
-  - DPoP: proof routes, bound tokens, method, address, age, algorithm, single use and settings.
+  - DPoP: proof routes, bound tokens, bearer routes, method, address, age, algorithm, single use
+    and settings.
 - `./gradlew integrationTest`: a real Keycloak with password and client-credentials tokens.
   - Roles, the audience, stale tokens on public routes, and a module's refusing filter.
   - Service tokens: a role check, one retry on 401, and a rotated secret.
-  - Trusted issuers over four realms: a client of either trusted issuer, an issuer not trusted,
+  - Trusted issuers over five realms: a client of either trusted issuer, one whose keys come from
+    another address than its tokens name, an issuer not trusted,
     another audience, a role the issuer may not grant, and a client without the route's role.
   - A Keycloak over HTTPS only, its certificate from a test CA (`tls/`) the JVM doesn't trust: the
     token and the keys go over the SSL bundles.
