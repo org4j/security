@@ -57,7 +57,7 @@ public final class PublicAddresses {
 
   /** Whether the app may call the URL: a test host, or HTTPS on 443 to public addresses only. */
   public static boolean allowed(String url, Collection<String> testHosts) {
-    var uri = parse(url);
+    URI uri = parse(url);
     if (uri == null) {
       return false;
     }
@@ -69,24 +69,24 @@ public final class PublicAddresses {
 
   /** Whether the URL's host and port are one of the test hosts, over HTTP or HTTPS. */
   public static boolean allowedTestHost(String url, Collection<String> testHosts) {
-    var uri = parse(url);
+    URI uri = parse(url);
     if (uri == null) {
       return false;
     }
-    var entry = uri.getHost().toLowerCase(Locale.ROOT) + ":" + port(uri);
+    String entry = uri.getHost().toLowerCase(Locale.ROOT) + ":" + port(uri);
     return testHosts.stream().anyMatch(test -> test.toLowerCase(Locale.ROOT).equals(entry));
   }
 
   /** Whether the host is a test host, on any port. */
   public static boolean isTestHost(String host, Collection<String> testHosts) {
-    var prefix = host.toLowerCase(Locale.ROOT) + ":";
+    String prefix = host.toLowerCase(Locale.ROOT) + ":";
     return testHosts.stream().anyMatch(test -> test.toLowerCase(Locale.ROOT).startsWith(prefix));
   }
 
   private static @Nullable URI parse(String url) {
     try {
-      var uri = new URI(url);
-      var scheme = scheme(uri);
+      URI uri = new URI(url);
+      String scheme = scheme(uri);
       return uri.getHost() != null && (HTTPS.equals(scheme) || HTTP.equals(scheme)) ? uri : null;
     } catch (URISyntaxException e) {
       return null;
@@ -110,7 +110,7 @@ public final class PublicAddresses {
    * @throws UnknownHostException when the host doesn't resolve or an address isn't public
    */
   public static InetAddress[] resolvePublic(String host) throws UnknownHostException {
-    var addresses = InetAddress.getAllByName(host);
+    InetAddress[] addresses = InetAddress.getAllByName(host);
     if (!Arrays.stream(addresses).allMatch(PublicAddresses::isPublic)) {
       throw new UnknownHostException(
           "%s resolves to an address that is not public".formatted(host));
@@ -129,7 +129,7 @@ public final class PublicAddresses {
   }
 
   static boolean isPublic(InetAddress address) {
-    var bytes = address.getAddress();
+    byte[] bytes = address.getAddress();
     if (bytes.length == 4) {
       return REFUSED_V4.stream().noneMatch(range -> range.contains(bytes));
     }
@@ -147,7 +147,7 @@ public final class PublicAddresses {
     }
 
     static Range of(String cidr) {
-      var parts = cidr.split("/", 2);
+      String[] parts = cidr.split("/", 2);
       try {
         return new Range(InetAddress.getByName(parts[0]).getAddress(), Integer.parseInt(parts[1]));
       } catch (UnknownHostException e) {
@@ -159,8 +159,9 @@ public final class PublicAddresses {
       if (address.length != network.length) {
         return false;
       }
-      var bits = address.length * 8;
-      var mask = BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE).shiftRight(prefix).not();
+      int bits = address.length * 8;
+      BigInteger mask =
+          BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE).shiftRight(prefix).not();
       return new BigInteger(1, address).and(mask).equals(new BigInteger(1, network).and(mask));
     }
   }

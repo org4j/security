@@ -5,13 +5,16 @@ import java.net.http.HttpClient;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationManagerResolver;
 import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
@@ -35,17 +38,17 @@ final class TrustedIssuers {
       @Nullable SslBundle bundle) {
     // SecurityProperties checks each issuer is listed once.
     Map<String, AuthenticationManager> managers = new HashMap<>();
-    for (var issuer : issuers) {
-      var granted =
+    for (SecurityProperties.Issuer issuer : issuers) {
+      Set<String> granted =
           issuer.roles().stream().map(KeycloakJwtConverter::authority).collect(Collectors.toSet());
-      var provider =
+      JwtAuthenticationProvider provider =
           new JwtAuthenticationProvider(
               decoder(issuer.uri(), issuer.audience(), issuer.jwkSetUri(), bundle));
       provider.setJwtAuthenticationConverter(
           jwt -> {
-            var token = converter.convert(jwt);
+            AbstractAuthenticationToken token = converter.convert(jwt);
             // Only the roles this issuer may grant count; any other in the token is dropped.
-            var roles =
+            List<GrantedAuthority> roles =
                 token.getAuthorities().stream()
                     .filter(authority -> granted.contains(authority.getAuthority()))
                     .toList();
@@ -55,7 +58,7 @@ final class TrustedIssuers {
     }
     return new JwtIssuerAuthenticationManagerResolver(
         uri -> {
-          var manager = managers.get(uri);
+          AuthenticationManager manager = managers.get(uri);
           if (manager == null) {
             throw new InvalidBearerTokenException(SecurityConstants.ISSUER_NOT_TRUSTED);
           }
@@ -70,13 +73,13 @@ final class TrustedIssuers {
           // Its discovery document and keys, or its keys alone, over the bundle's trust (JDK
           // client:
           // host names are checked).
-          var rest =
+          RestTemplate rest =
               bundle == null
                   ? new RestTemplate()
                   : new RestTemplate(
                       new JdkClientHttpRequestFactory(
                           HttpClient.newBuilder().sslContext(bundle.createSslContext()).build()));
-          var decoder =
+          NimbusJwtDecoder decoder =
               jwkSetUri == null
                   ? NimbusJwtDecoder.withIssuerLocation(uri).restOperations(rest).build()
                   : NimbusJwtDecoder.withJwkSetUri(jwkSetUri).restOperations(rest).build();

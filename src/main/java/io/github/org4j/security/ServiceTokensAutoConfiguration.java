@@ -10,6 +10,7 @@ import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.ClientCredentialsOAuth2AuthorizedClientProvider;
@@ -50,14 +51,14 @@ public class ServiceTokensAutoConfiguration {
       ObjectProvider<ClientHttpRequestFactoryBuilder<?>> factories,
       ObjectProvider<HttpClientSettings> settings,
       ObjectProvider<SslBundles> bundles) {
-    var manager =
+    OAuth2AuthorizedClientManager manager =
         managers
             .orderedStream()
             .filter(own -> !(own instanceof DefaultOAuth2AuthorizedClientManager))
             .findFirst()
             .orElseGet(
                 () -> {
-                  var store =
+                  AuthorizedClientServiceOAuth2AuthorizedClientManager store =
                       new AuthorizedClientServiceOAuth2AuthorizedClientManager(
                           registrations, clients);
                   store.setAuthorizedClientProvider(
@@ -73,19 +74,20 @@ public class ServiceTokensAutoConfiguration {
       ObjectProvider<HttpClientSettings> settings,
       ObjectProvider<SslBundles> bundles,
       ServiceTokensProperties properties) {
-    var timed =
+    HttpClientSettings timed =
         settings
             .getIfAvailable(HttpClientSettings::defaults)
             .withTimeouts(properties.connectTimeout(), properties.readTimeout());
     // A bundle not defined stops startup here (NoSuchSslBundleException).
-    var http =
+    ClientHttpRequestFactory http =
         factories
             .getIfAvailable(ClientHttpRequestFactoryBuilder::detect)
             .build(
                 properties.sslBundle() == null
                     ? timed
                     : timed.withSslBundle(bundles.getObject().getBundle(properties.sslBundle())));
-    var tokenClient = new RestClientClientCredentialsTokenResponseClient();
+    RestClientClientCredentialsTokenResponseClient tokenClient =
+        new RestClientClientCredentialsTokenResponseClient();
     tokenClient.setRestClient(
         builders
             .getIfAvailable(RestClient::builder)
@@ -98,7 +100,8 @@ public class ServiceTokensAutoConfiguration {
                         .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
             .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
             .build());
-    var provider = new ClientCredentialsOAuth2AuthorizedClientProvider();
+    ClientCredentialsOAuth2AuthorizedClientProvider provider =
+        new ClientCredentialsOAuth2AuthorizedClientProvider();
     provider.setAccessTokenResponseClient(tokenClient);
     return provider;
   }

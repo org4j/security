@@ -75,7 +75,7 @@ class DpopTest {
         if (!token.startsWith(BOUND) && !token.equals(UNBOUND)) {
           throw new BadJwtException("bad token");
         }
-        var jwt =
+        Jwt.Builder jwt =
             Jwt.withTokenValue(token)
                 .header("alg", "RS256")
                 .claim("preferred_username", "aziz")
@@ -146,13 +146,13 @@ class DpopTest {
 
   @Test
   void anOldProofIsRefused() throws Exception {
-    var old = proof(key, "POST", PUBLIC + "/codes", null, Instant.now().minusSeconds(300));
+    String old = proof(key, "POST", PUBLIC + "/codes", null, Instant.now().minusSeconds(300));
     mvc.perform(post("/codes").header("DPoP", old)).andExpect(status().isUnauthorized());
   }
 
   @Test
   void aProofWorksOnce() throws Exception {
-    var once = proof(key, "POST", PUBLIC + "/codes", null);
+    String once = proof(key, "POST", PUBLIC + "/codes", null);
     mvc.perform(post("/codes").header("DPoP", once)).andExpect(status().isOk());
     mvc.perform(post("/codes").header("DPoP", once)).andExpect(status().isUnauthorized());
   }
@@ -160,12 +160,12 @@ class DpopTest {
   @Test
   void onlyEs256ProofsAreTaken() throws Exception {
     RSAKey rsa = new RSAKeyGenerator(2048).generate();
-    var header =
+    JWSHeader header =
         new JWSHeader.Builder(JWSAlgorithm.RS256)
             .type(new JOSEObjectType("dpop+jwt"))
             .jwk(rsa.toPublicJWK())
             .build();
-    var jwt = new SignedJWT(header, claims("POST", PUBLIC + "/codes", null, Instant.now()));
+    SignedJWT jwt = new SignedJWT(header, claims("POST", PUBLIC + "/codes", null, Instant.now()));
     jwt.sign(new RSASSASigner(rsa));
     mvc.perform(post("/codes").header("DPoP", jwt.serialize()))
         .andExpect(status().isUnauthorized());
@@ -173,7 +173,7 @@ class DpopTest {
 
   @Test
   void aBoundTokenWithItsKeysProofSignsIn() throws Exception {
-    var token = BOUND + thumbprint(key);
+    String token = BOUND + thumbprint(key);
     mvc.perform(
             get("/me")
                 .header("Authorization", "DPoP " + token)
@@ -203,8 +203,8 @@ class DpopTest {
 
   @Test
   void aTokenBoundToAnotherKeyIsRefused() throws Exception {
-    var other = new ECKeyGenerator(Curve.P_256).generate();
-    var token = BOUND + thumbprint(other);
+    ECKey other = new ECKeyGenerator(Curve.P_256).generate();
+    String token = BOUND + thumbprint(other);
     mvc.perform(
             get("/me")
                 .header("Authorization", "DPoP " + token)
@@ -214,7 +214,7 @@ class DpopTest {
 
   @Test
   void aProofWithoutTheTokensHashIsRefused() throws Exception {
-    var token = BOUND + thumbprint(key);
+    String token = BOUND + thumbprint(key);
     mvc.perform(
             get("/me")
                 .header("Authorization", "DPoP " + token)
@@ -230,26 +230,26 @@ class DpopTest {
   private static String proof(
       ECKey key, String method, String url, @Nullable String token, Instant issuedAt)
       throws Exception {
-    var header =
+    JWSHeader header =
         new JWSHeader.Builder(JWSAlgorithm.ES256)
             .type(new JOSEObjectType("dpop+jwt"))
             .jwk(key.toPublicJWK())
             .build();
-    var jwt = new SignedJWT(header, claims(method, url, token, issuedAt));
+    SignedJWT jwt = new SignedJWT(header, claims(method, url, token, issuedAt));
     jwt.sign(new ECDSASigner(key));
     return jwt.serialize();
   }
 
   private static JWTClaimsSet claims(
       String method, String url, @Nullable String token, Instant issuedAt) throws Exception {
-    var claims =
+    JWTClaimsSet.Builder claims =
         new JWTClaimsSet.Builder()
             .jwtID(UUID.randomUUID().toString())
             .claim("htm", method)
             .claim("htu", url)
             .issueTime(Date.from(issuedAt));
     if (token != null) {
-      var hash =
+      byte[] hash =
           MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
       claims.claim("ath", Base64.getUrlEncoder().withoutPadding().encodeToString(hash));
     }

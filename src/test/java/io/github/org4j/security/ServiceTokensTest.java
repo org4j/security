@@ -59,7 +59,7 @@ class ServiceTokensTest {
 
   @Test
   void theAppsOwnBeanWins() {
-    var own =
+    ServiceTokens own =
         new ServiceTokens(
             mock(OAuth2AuthorizedClientManager.class),
             mock(OAuth2AuthorizedClientService.class),
@@ -72,14 +72,14 @@ class ServiceTokensTest {
 
   @Test
   void theAppsOwnManagerGetsTheTokens() {
-    var manager = mock(OAuth2AuthorizedClientManager.class);
-    var registration =
+    OAuth2AuthorizedClientManager manager = mock(OAuth2AuthorizedClientManager.class);
+    ClientRegistration registration =
         ClientRegistration.withRegistrationId("adapters")
             .clientId("demo-app")
             .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
             .tokenUri("http://keycloak/token")
             .build();
-    var token =
+    OAuth2AccessToken token =
         new OAuth2AccessToken(
             OAuth2AccessToken.TokenType.BEARER, "t1", Instant.now(), Instant.now().plusSeconds(60));
     when(manager.authorize(any()))
@@ -89,11 +89,11 @@ class ServiceTokensTest {
         .withBean(OAuth2AuthorizedClientManager.class, () -> manager)
         .run(
             context -> {
-              var builder =
+              RestClient.Builder builder =
                   RestClient.builder()
                       .requestInterceptor(
                           context.getBean(ServiceTokens.class).interceptor("adapters"));
-              var server = MockRestServiceServer.bindTo(builder).build();
+              MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
               server
                   .expect(requestTo("/ping"))
                   .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer t1"))
@@ -105,15 +105,15 @@ class ServiceTokensTest {
 
   @Test
   void onlyARefusedTokenIsTriedAgain() {
-    var builder =
+    RestClient.Builder builder =
         RestClient.builder().requestInterceptor(new ServiceTokens.RetryOnceOnUnauthorized());
-    var server = MockRestServiceServer.bindTo(builder).build();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     server
         .expect(ExpectedCount.once(), requestTo("/scope"))
         .andRespond(
             withStatus(HttpStatus.UNAUTHORIZED)
                 .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"insufficient_scope\""));
-    var client = builder.build();
+    RestClient client = builder.build();
     int status = client.get().uri("/scope").exchange((req, res) -> res.getStatusCode().value());
     assertThat(status).isEqualTo(401);
     server.verify();

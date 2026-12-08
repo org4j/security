@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.text.ParseException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,14 +47,14 @@ final class DpopProofs {
   }
 
   static DpopProofs create(SecurityProperties.Dpop dpop, @Nullable Cache replays) {
-    var publicUrl = dpop.publicUrl();
+    String publicUrl = dpop.publicUrl();
     if (publicUrl == null) {
       throw new IllegalStateException(SecurityConstants.DPOP_PUBLIC_URL_MISSING);
     }
     if (replays == null) {
       throw new IllegalStateException(SecurityConstants.DPOP_WITHOUT_VALKEY);
     }
-    var verifiers = new DPoPProofJwtDecoderFactory();
+    DPoPProofJwtDecoderFactory verifiers = new DPoPProofJwtDecoderFactory();
     verifiers.setJwtValidatorFactory(
         DPoPProofJwtDecoderFactory.createDefaultJwtValidatorFactory(
             List.of(new DPoPProofReplayValidator(replays), DpopProofs::es256)));
@@ -67,8 +68,8 @@ final class DpopProofs {
    * @throws BadJwtException if there is no single valid proof
    */
   String verify(HttpServletRequest request) {
-    var proof = proof(request);
-    var context =
+    String proof = proof(request);
+    DPoPProofContext context =
         DPoPProofContext.withDPoPProof(proof)
             .method(request.getMethod())
             .targetUri(targetUri(request))
@@ -86,15 +87,16 @@ final class DpopProofs {
       AuthenticationEntryPoint unauthenticated) {
     AuthenticationManagerResolver<HttpServletRequest> managers =
         request -> {
-          var provider = new DPoPAuthenticationProvider(tokens.resolve(request));
+          DPoPAuthenticationProvider provider =
+              new DPoPAuthenticationProvider(tokens.resolve(request));
           provider.setDPoPProofVerifierFactory(verifiers);
           return new ProviderManager(provider);
         };
-    var filter =
+    AuthenticationFilter filter =
         new AuthenticationFilter(
             managers,
             request -> {
-              var token = token(request);
+              String token = token(request);
               return token == null
                   ? null
                   : new DPoPAuthenticationToken(
@@ -147,7 +149,7 @@ final class DpopProofs {
   }
 
   private static String proof(HttpServletRequest request) {
-    var proofs = Collections.list(request.getHeaders(SecurityConstants.DPOP));
+    ArrayList<String> proofs = Collections.list(request.getHeaders(SecurityConstants.DPOP));
     if (proofs.size() != 1) {
       throw new BadJwtException(SecurityConstants.DPOP_PROOF_MISSING);
     }
@@ -155,8 +157,8 @@ final class DpopProofs {
   }
 
   private static @Nullable String token(HttpServletRequest request) {
-    var authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-    var scheme = SecurityConstants.DPOP_SCHEME;
+    String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+    String scheme = SecurityConstants.DPOP_SCHEME;
     return authorization != null && authorization.regionMatches(true, 0, scheme, 0, scheme.length())
         ? authorization.substring(scheme.length()).trim()
         : null;
@@ -175,7 +177,7 @@ final class DpopProofs {
     if (!(proof.getHeaders().get(SecurityConstants.JWK_HEADER) instanceof Map<?, ?> jwk)) {
       throw new BadJwtException(SecurityConstants.INVALID_DPOP_PROOF);
     }
-    var json = new LinkedHashMap<String, Object>();
+    LinkedHashMap<String, Object> json = new LinkedHashMap<String, Object>();
     jwk.forEach((name, value) -> json.put(String.valueOf(name), value));
     try {
       return JWK.parse(json).computeThumbprint().toString();

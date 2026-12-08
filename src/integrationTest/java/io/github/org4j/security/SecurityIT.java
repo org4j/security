@@ -2,7 +2,7 @@ package io.github.org4j.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.org4j.error.ProblemSecurityHandler;
+import io.github.org4j.error.handler.ProblemSecurityHandler;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -128,7 +128,7 @@ class SecurityIT {
 
   @Test
   void aTokenForAnotherAudienceIsA401() {
-    var token = clientCredentials("outsider", "outsider-secret");
+    String token = clientCredentials("outsider", "outsider-secret");
     assertThat(claims(token)).doesNotContain("demo-api");
     call("/admin/report", token)
         .expectStatus()
@@ -140,7 +140,7 @@ class SecurityIT {
 
   @Test
   void aPublicRouteIgnoresATokenThatNoLongerValidates() {
-    var stale = tampered(password("aziz"));
+    String stale = tampered(password("aziz"));
     call("/admin/report", stale).expectStatus().isUnauthorized();
     call("/public/page", stale).expectStatus().isOk();
     call("/actuator/health", stale).expectStatus().isOk();
@@ -177,8 +177,8 @@ class SecurityIT {
   }
 
   private static String tampered(String token) {
-    var parts = token.split("\\.");
-    var payload = claims(token).replace("\"aziz\"", "\"malik\"");
+    String[] parts = token.split("\\.");
+    String payload = claims(token).replace("\"aziz\"", "\"malik\"");
     return parts[0]
         + "."
         + Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes())
@@ -191,7 +191,7 @@ class SecurityIT {
   }
 
   private static String password(String username) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "password");
     form.add("client_id", "demo-portal");
     form.add("username", username);
@@ -200,7 +200,7 @@ class SecurityIT {
   }
 
   private static String clientCredentials(String clientId, String secret) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", clientId);
     form.add("client_secret", secret);

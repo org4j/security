@@ -70,10 +70,10 @@ public class SecurityAutoConfiguration {
     // request
     // stays signed out.
     if (properties.dpop().required()) {
-      var bearer = routes(properties.dpop().bearerRoutes());
+      RequestMatcher bearer = routes(properties.dpop().bearerRoutes());
       return new PublicRouteTokenResolver(request -> !bearer.matches(request));
     }
-    var withoutToken = new ArrayList<>(properties.publicRoutes());
+    ArrayList<String> withoutToken = new ArrayList<>(properties.publicRoutes());
     withoutToken.addAll(properties.dpop().proofRoutes());
     withoutToken.addAll(properties.clientCertificates().keySet());
     return new PublicRouteTokenResolver(routes(withoutToken));
@@ -102,7 +102,7 @@ public class SecurityAutoConfiguration {
       throw new IllegalStateException(SecurityConstants.ISSUERS_AND_ISSUER_URI);
     }
     // A bundle not defined stops startup here (NoSuchSslBundleException).
-    var trusted =
+    AuthenticationManagerResolver<HttpServletRequest> trusted =
         properties.issuers().isEmpty()
             ? null
             : TrustedIssuers.resolver(
@@ -116,11 +116,12 @@ public class SecurityAutoConfiguration {
           new ClientCertificateFilter(properties.clientCertificates(), denied),
           BearerTokenAuthenticationFilter.class);
     }
-    var dpop = properties.dpop();
-    var signedOut = dpop.required() ? DpopProofs.challenged(unauthenticated) : unauthenticated;
+    SecurityProperties.Dpop dpop = properties.dpop();
+    AuthenticationEntryPoint signedOut =
+        dpop.required() ? DpopProofs.challenged(unauthenticated) : unauthenticated;
     if (dpop.enabled()) {
-      var proofs = DpopProofs.create(dpop, replays.getIfAvailable());
-      var proofRoutes = routes(dpop.proofRoutes());
+      DpopProofs proofs = DpopProofs.create(dpop, replays.getIfAvailable());
+      RequestMatcher proofRoutes = routes(dpop.proofRoutes());
       http.addFilterBefore(
               new DpopProofFilter(proofRoutes, proofs, unauthenticated),
               BearerTokenAuthenticationFilter.class)
@@ -181,20 +182,20 @@ public class SecurityAutoConfiguration {
     if (decoder == null) {
       throw new IllegalStateException(SecurityConstants.DPOP_WITHOUT_DECODER);
     }
-    var provider = new JwtAuthenticationProvider(decoder);
+    JwtAuthenticationProvider provider = new JwtAuthenticationProvider(decoder);
     provider.setJwtAuthenticationConverter(converter);
-    var manager = new ProviderManager(provider);
+    ProviderManager manager = new ProviderManager(provider);
     return request -> manager;
   }
 
   private static RequestMatcher routes(List<String> routes) {
-    var matchers = routes.stream().map(SecurityAutoConfiguration::route).toList();
+    List<RequestMatcher> matchers = routes.stream().map(SecurityAutoConfiguration::route).toList();
     return matchers.isEmpty() ? request -> false : new OrRequestMatcher(matchers);
   }
 
   static RequestMatcher route(String route) {
-    var parts = route.trim().split(SecurityConstants.METHOD_SEPARATOR, 2);
-    var paths = PathPatternRequestMatcher.withDefaults();
+    String[] parts = route.trim().split(SecurityConstants.METHOD_SEPARATOR, 2);
+    PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
     return parts.length == 2
         ? paths.matcher(HttpMethod.valueOf(parts[0].toUpperCase(Locale.ROOT)), parts[1].trim())
         : paths.matcher(parts[0]);

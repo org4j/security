@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.org4j.valkey.ValkeyKeys;
 import java.util.ResourceBundle;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
@@ -55,9 +56,9 @@ class ReplayCacheIT {
 
   @Test
   void aProofIsTakenOnceEvenUnderConcurrentRequests() throws Exception {
-    var taken = new AtomicInteger();
-    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-      var start = new CountDownLatch(1);
+    AtomicInteger taken = new AtomicInteger();
+    try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      CountDownLatch start = new CountDownLatch(1);
       for (int i = 0; i < 20; i++) {
         pool.submit(
             () -> {
@@ -76,7 +77,7 @@ class ReplayCacheIT {
   @Test
   void aTakenProofIsForgottenAfterItCouldNoLongerBeUsed() {
     replays.putIfAbsent("jti-ttl", "seen");
-    var key = redis.keys("security-it:dpop-proof:*").iterator().next();
+    String key = redis.keys("security-it:dpop-proof:*").iterator().next();
     assertThat(redis.getExpire(key, java.util.concurrent.TimeUnit.SECONDS))
         .isPositive()
         .isLessThanOrEqualTo(SecurityConstants.DPOP_REPLAY_TTL.toSeconds());

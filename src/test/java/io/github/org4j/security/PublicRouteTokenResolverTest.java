@@ -15,7 +15,7 @@ class PublicRouteTokenResolverTest {
               SecurityAutoConfiguration.route("POST /api/v1/registrations/**")));
 
   private static MockHttpServletRequest request(String method, String path) {
-    var request = new MockHttpServletRequest(method, path);
+    MockHttpServletRequest request = new MockHttpServletRequest(method, path);
     request.addHeader("Authorization", "Bearer stale.token.value");
     return request;
   }

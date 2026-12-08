@@ -17,7 +17,7 @@ public final class CurrentUser {
   private CurrentUser() {}
 
   public static @Nullable String name() {
-    var caller = caller();
+    Authentication caller = caller();
     return caller == null ? null : caller.getName();
   }
 
@@ -27,7 +27,7 @@ public final class CurrentUser {
 
   /** The caller's subject; without one, a refusal the error library answers with 401. */
   public static String requiredId() {
-    var id = id();
+    String id = id();
     if (id == null) {
       throw new AuthenticationCredentialsNotFoundException(SecurityConstants.NO_CALLER);
     }
@@ -41,17 +41,17 @@ public final class CurrentUser {
   }
 
   public static boolean hasRealmRole(String realmRole) {
-    var caller = caller();
+    Authentication caller = caller();
     if (caller == null) {
       return false;
     }
-    var wanted = KeycloakJwtConverter.authority(realmRole);
+    String wanted = KeycloakJwtConverter.authority(realmRole);
     return caller.getAuthorities().stream()
         .anyMatch(authority -> wanted.equals(authority.getAuthority()));
   }
 
   public static @Nullable String keyThumbprint() {
-    var attributes = RequestContextHolder.getRequestAttributes();
+    RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
     return attributes != null
             && attributes.getAttribute(
                     SecurityConstants.KEY_THUMBPRINT_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
@@ -62,7 +62,7 @@ public final class CurrentUser {
 
   /** The DPoP key's thumbprint; without one, a refusal the error library answers with 401. */
   public static String requiredKeyThumbprint() {
-    var thumbprint = keyThumbprint();
+    String thumbprint = keyThumbprint();
     if (thumbprint == null) {
       throw new AuthenticationCredentialsNotFoundException(SecurityConstants.NO_KEY);
     }
@@ -70,7 +70,7 @@ public final class CurrentUser {
   }
 
   private static @Nullable Authentication caller() {
-    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     return authentication == null || TRUST.isAnonymous(authentication) ? null : authentication;
   }
 }

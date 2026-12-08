@@ -23,6 +23,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -83,8 +84,8 @@ class ServiceTokensIT {
   static void services(DynamicPropertyRegistry registry) {
     registry.add("server.port", () -> PORT);
     registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> realm());
-    for (var registration : List.of("app", "stranger")) {
-      var prefix = "spring.security.oauth2.client.registration." + registration;
+    for (String registration : List.of("app", "stranger")) {
+      String prefix = "spring.security.oauth2.client.registration." + registration;
       registry.add(prefix + ".authorization-grant-type", () -> "client_credentials");
       registry.add(prefix + ".provider", () -> "keycloak");
     }
@@ -148,7 +149,7 @@ class ServiceTokensIT {
   void aRefusedTokenIsDroppedAndTheCallTriedOnceMore() {
     FLAKY.stubFor(get(urlEqualTo("/adapter/ping")).willReturn(aResponse().withStatus(401)));
     assertThatThrownBy(flaky::ping).isInstanceOf(HttpClientErrorException.Unauthorized.class);
-    var tokens =
+    List<String> tokens =
         FLAKY.findAll(getRequestedFor(urlEqualTo("/adapter/ping"))).stream()
             .map(request -> request.getHeader("Authorization"))
             .toList();
@@ -158,14 +159,14 @@ class ServiceTokensIT {
 
   @Test
   void aRotatedSecretWorksOnceThePropertyHasIt() {
-    var rotated = rotateSecret("rotating");
+    String rotated = rotateSecret("rotating");
     assertThatThrownBy(() -> ping("rotating-secret")).isNotNull();
     assertThat(ping(rotated)).isEqualTo("pong");
   }
 
   private static String ping(String secret) {
-    var prefix = "spring.security.oauth2.client.registration.rotating.";
-    try (var context =
+    String prefix = "spring.security.oauth2.client.registration.rotating.";
+    try (ConfigurableApplicationContext context =
         new SpringApplicationBuilder(Caller.class)
             .web(WebApplicationType.NONE)
             .properties(
@@ -182,12 +183,12 @@ class ServiceTokensIT {
   }
 
   private static String rotateSecret(String clientId) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "password");
     form.add("client_id", "admin-cli");
     form.add("username", "admin");
     form.add("password", "test");
-    var admin =
+    String admin =
         (String)
             RestClient.create()
                 .post()
@@ -197,12 +198,12 @@ class ServiceTokensIT {
                 .retrieve()
                 .body(JSON)
                 .get("access_token");
-    var api =
+    RestClient api =
         RestClient.builder()
             .baseUrl(keycloak() + "/admin/realms/demo")
             .defaultHeader("Authorization", "Bearer " + admin)
             .build();
-    var id =
+    Object id =
         api.get()
             .uri("/clients?clientId={id}", clientId)
             .retrieve()
@@ -226,7 +227,7 @@ class ServiceTokensIT {
   }
 
   private static int freePort() {
-    try (var socket = new ServerSocket(0)) {
+    try (ServerSocket socket = new ServerSocket(0)) {
       return socket.getLocalPort();
     } catch (IOException e) {
       throw new UncheckedIOException(e);
