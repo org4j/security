@@ -3,6 +3,7 @@ package io.github.org4j.security;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -18,7 +19,7 @@ public class KeycloakJwtConverter implements Converter<Jwt, AbstractAuthenticati
 
   @Override
   public AbstractAuthenticationToken convert(Jwt jwt) {
-    var username = jwt.getClaimAsString(SecurityConstants.USERNAME_CLAIM);
+    String username = jwt.getClaimAsString(SecurityConstants.USERNAME_CLAIM);
     // Without a username the token's subject names the caller, as Spring Security does.
     return username == null
         ? new JwtAuthenticationToken(jwt, roles(jwt))
@@ -26,7 +27,7 @@ public class KeycloakJwtConverter implements Converter<Jwt, AbstractAuthenticati
   }
 
   private static Collection<GrantedAuthority> roles(Jwt jwt) {
-    var realmAccess = jwt.getClaimAsMap(SecurityConstants.REALM_ACCESS_CLAIM);
+    Map<String, Object> realmAccess = jwt.getClaimAsMap(SecurityConstants.REALM_ACCESS_CLAIM);
     if (realmAccess == null
         || !(realmAccess.get(SecurityConstants.ROLES) instanceof List<?> roles)) {
       return List.of();

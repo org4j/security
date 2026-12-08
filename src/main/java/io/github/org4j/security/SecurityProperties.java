@@ -49,8 +49,8 @@ public record SecurityProperties(
     if (sslBundle != null && issuers.isEmpty()) {
       throw new IllegalArgumentException(SecurityConstants.SSL_BUNDLE_WITHOUT_ISSUERS);
     }
-    var uris = new HashSet<String>();
-    for (var issuer : issuers) {
+    HashSet<String> uris = new HashSet<String>();
+    for (SecurityProperties.Issuer issuer : issuers) {
       if (!uris.add(issuer.uri())) {
         throw new IllegalArgumentException(SecurityConstants.ISSUER_TWICE.formatted(issuer.uri()));
       }
@@ -123,9 +123,9 @@ public record SecurityProperties(
     }
 
     private static String origin(String url) {
-      var trimmed = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+      String trimmed = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
       try {
-        var uri = new URI(trimmed);
+        URI uri = new URI(trimmed);
         if (uri.isAbsolute()
             && uri.getHost() != null
             && uri.getRawPath().isEmpty()

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -15,7 +16,7 @@ class KeycloakJwtConverterTest {
 
   @Test
   void realmRolesBecomeAuthoritiesAndTheUsernameIsTheName() {
-    var auth =
+    AbstractAuthenticationToken auth =
         converter.convert(
             token(Map.of("realm_access", Map.of("roles", List.of("admin", "offline_access")))));
     assertThat(auth.getName()).isEqualTo("aziz");
@@ -30,7 +31,7 @@ class KeycloakJwtConverterTest {
   }
 
   private static Jwt token(Map<String, Object> claims) {
-    var jwt =
+    Jwt.Builder jwt =
         Jwt.withTokenValue("t")
             .header("alg", "RS256")
             .claim("preferred_username", "aziz")
@@ -41,7 +42,7 @@ class KeycloakJwtConverterTest {
 
   @Test
   void aTokenWithoutAUsernameIsNamedByItsSubject() {
-    var jwt =
+    Jwt jwt =
         org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")
             .header("alg", "none")
             .subject("8b1f-service-account")

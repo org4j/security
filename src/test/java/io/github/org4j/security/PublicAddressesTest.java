@@ -68,7 +68,7 @@ class PublicAddressesTest {
 
   @Test
   void aTestHostIsAnExactHostAndPortOverHttpOrHttps() {
-    var sandbox = List.of("Processing-Sandbox:8080");
+    List<String> sandbox = List.of("Processing-Sandbox:8080");
     assertThat(PublicAddresses.allowed("http://processing-sandbox:8080/merchant", sandbox))
         .isTrue();
     assertThat(PublicAddresses.allowed("http://processing-sandbox:5432/x", sandbox)).isFalse();

@@ -44,7 +44,7 @@ class CurrentUserTest {
 
   @Test
   void theIdIsTheTokensSubject() {
-    var jwt =
+    Jwt jwt =
         Jwt.withTokenValue("t")
             .header("alg", "none")
             .subject("4f9c2c1e-0000-4000-8000-000000000001")
@@ -64,7 +64,7 @@ class CurrentUserTest {
 
   @Test
   void aRequiredKeyIsTheOneTheRequestCarries() {
-    var request = new MockHttpServletRequest();
+    MockHttpServletRequest request = new MockHttpServletRequest();
     request.setAttribute(SecurityConstants.KEY_THUMBPRINT_ATTRIBUTE, "thumbprint");
     RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     try {
@@ -76,7 +76,7 @@ class CurrentUserTest {
 
   @Test
   void aRealmRoleIsAskedForByItsKeycloakName() {
-    var jwt =
+    Jwt jwt =
         Jwt.withTokenValue("t")
             .header("alg", "none")
             .claim("realm_access", Map.of("roles", List.of("merchant-admin")))

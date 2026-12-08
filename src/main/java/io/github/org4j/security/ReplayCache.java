@@ -29,7 +29,7 @@ final class ReplayCache implements Cache {
 
   @Override
   public @Nullable ValueWrapper putIfAbsent(Object key, @Nullable Object value) {
-    var taken =
+    Long taken =
         valkey.execute(
             TAKE,
             List.of(valkey.key(SecurityConstants.DPOP_REPLAY_KIND, hash(key.toString()))),
@@ -76,7 +76,7 @@ final class ReplayCache implements Cache {
   // The key comes from the client: hashed, it has a fixed length.
   private static String hash(String key) {
     try {
-      var digest = MessageDigest.getInstance(SecurityConstants.DPOP_HASH);
+      MessageDigest digest = MessageDigest.getInstance(SecurityConstants.DPOP_HASH);
       return HexFormat.of().formatHex(digest.digest(key.getBytes(StandardCharsets.UTF_8)));
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException(e);

@@ -123,7 +123,7 @@ class TrustedIssuersIT {
 
   @Test
   void aTokenThatOnlyClaimsATrustedIssuerIsA401() {
-    var rogue = token("rogue", "demo-app", "app-secret");
+    String rogue = token("rogue", "demo-app", "app-secret");
     call(withIssuer(rogue, keycloak() + "/realms/demo")).expectStatus().isUnauthorized();
   }
 
@@ -153,9 +153,9 @@ class TrustedIssuersIT {
   }
 
   private static String withIssuer(String token, String issuer) {
-    var parts = token.split("\\.");
-    var claims = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-    var forged = claims.replaceFirst("\"iss\":\"[^\"]*\"", "\"iss\":\"" + issuer + "\"");
+    String[] parts = token.split("\\.");
+    String claims = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+    String forged = claims.replaceFirst("\"iss\":\"[^\"]*\"", "\"iss\":\"" + issuer + "\"");
     assertThat(forged).isNotEqualTo(claims);
     return parts[0]
         + "."
@@ -172,9 +172,9 @@ class TrustedIssuersIT {
 
   private static Transferable realm(String name, @Nullable String frontendUrl) {
     try {
-      var demo =
+      String demo =
           new ClassPathResource("demo-realm.json").getContentAsString(StandardCharsets.UTF_8);
-      var attributes =
+      String attributes =
           frontendUrl == null ? "" : ", \"attributes\": {\"frontendUrl\": \"" + frontendUrl + "\"}";
       return Transferable.of(
           demo.replaceFirst("\"realm\": \"demo\"", "\"realm\": \"" + name + "\"" + attributes));
@@ -184,7 +184,7 @@ class TrustedIssuersIT {
   }
 
   private static String token(String realm, String clientId, String secret) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", clientId);
     form.add("client_secret", secret);

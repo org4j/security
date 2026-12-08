@@ -110,7 +110,7 @@ class IssuerOverTlsIT {
   }
 
   private static int freePort() {
-    try (var socket = new ServerSocket(0)) {
+    try (ServerSocket socket = new ServerSocket(0)) {
       return socket.getLocalPort();
     } catch (java.io.IOException e) {
       throw new IllegalStateException(e);

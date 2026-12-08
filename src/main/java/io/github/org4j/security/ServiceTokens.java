@@ -37,7 +37,7 @@ public class ServiceTokens implements RestClientHttpServiceGroupConfigurer {
   public void configureGroups(Groups<RestClient.Builder> services) {
     services.forEachClient(
         (group, builder) -> {
-          var registration = groups.get(group.name());
+          String registration = groups.get(group.name());
           if (registration != null) {
             builder.requestInterceptors(add(interceptor(registration)));
           }
@@ -45,12 +45,12 @@ public class ServiceTokens implements RestClientHttpServiceGroupConfigurer {
   }
 
   OAuth2ClientHttpRequestInterceptor interceptor(String registration) {
-    var service =
+    AnonymousAuthenticationToken service =
         new AnonymousAuthenticationToken(
             SecurityConstants.SERVICE_PRINCIPAL,
             registration,
             List.of(new SimpleGrantedAuthority(SecurityConstants.SERVICE_AUTHORITY)));
-    var tokens = new OAuth2ClientHttpRequestInterceptor(manager);
+    OAuth2ClientHttpRequestInterceptor tokens = new OAuth2ClientHttpRequestInterceptor(manager);
     tokens.setClientRegistrationIdResolver(request -> registration);
     tokens.setPrincipalResolver(request -> service);
     tokens.setAuthorizationFailureHandler(
@@ -70,11 +70,11 @@ public class ServiceTokens implements RestClientHttpServiceGroupConfigurer {
     @Override
     public ClientHttpResponse intercept(
         HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-      var response = execution.execute(request, body);
+      ClientHttpResponse response = execution.execute(request, body);
       if (!response.getStatusCode().isSameCodeAs(HttpStatus.UNAUTHORIZED)) {
         return response;
       }
-      var challenge = response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE);
+      String challenge = response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE);
       if (challenge != null && !challenge.contains(SecurityConstants.INVALID_TOKEN)) {
         return response;
       }

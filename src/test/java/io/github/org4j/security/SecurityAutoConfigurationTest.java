@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -199,7 +200,7 @@ class SecurityAutoConfigurationTest {
 
   @Test
   void aClientCertificateRouteWithAnInvalidSubjectStopsStartup() {
-    var clients = new java.util.LinkedHashMap<String, String>();
+    LinkedHashMap<String, String> clients = new java.util.LinkedHashMap<String, String>();
     clients.put("/internal/**", "not a subject");
     assertThatThrownBy(
             () ->
@@ -227,7 +228,7 @@ class SecurityAutoConfigurationTest {
 
   private static java.util.LinkedHashMap<String, List<String>> roles(
       String route, List<String> names) {
-    var roles = new java.util.LinkedHashMap<String, List<String>>();
+    LinkedHashMap<String, List<String>> roles = new java.util.LinkedHashMap<String, List<String>>();
     roles.put(route, names);
     return roles;
   }
